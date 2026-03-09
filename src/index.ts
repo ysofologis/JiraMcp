@@ -172,6 +172,121 @@ server.registerTool(
   }
 );
 
+server.registerTool(
+  'getIssueById',
+  {
+    description: 'Get full information about a Jira issue including title, description, assignee, status, etc.',
+    inputSchema: z.object({
+      issueKey: z.string().describe('Issue key (e.g., PROJ-123)'),
+    }),
+  },
+  async ({ issueKey }: { issueKey: string }) => {
+    console.error(`Fetching issue: ${issueKey}`);
+
+    const fieldsParam = process.env.JIRA_ISSUE_FIELDS || 'summary,description,assignee,status,issuetype,project,priority,created,updated,reporter,project,labels,comments';
+    
+    const issue = await pRetry(
+      async () =>
+        await jiraFetch(`/issue/${issueKey}?fields=${encodeURIComponent(fieldsParam)}`),
+      {
+        retries: 3,
+        onFailedAttempt: (error: any) => {
+          console.error(`Attempt ${error.attemptNumber} failed: ${error.message || error}`);
+          if (error.cause) {
+            console.error(`Cause: ${error.cause}`);
+          }
+        },
+      }
+    );
+
+    console.error(`Fetched issue: ${issue.key}`);
+
+    return {
+      content: [{ type: 'text', text: JSON.stringify(issue, null, 2) }],
+    };
+  }
+);
+
+server.registerTool(
+  'updateIssueDescription',
+  {
+    description: 'Update the description of a Jira issue',
+    inputSchema: z.object({
+      issueKey: z.string().describe('Issue key (e.g., PROJ-123)'),
+      description: z.string().describe('New description content'),
+    }),
+  },
+  async ({ issueKey, description }: { issueKey: string; description: string }) => {
+    console.error(`Updating description for: ${issueKey}`);
+
+    const response = await pRetry(
+      async () =>
+        await jiraFetch(`/issue/${issueKey}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            fields: {
+              description,
+            },
+          }),
+        }),
+      {
+        retries: 3,
+        onFailedAttempt: (error: any) => {
+          console.error(`Attempt ${error.attemptNumber} failed: ${error.message || error}`);
+          if (error.cause) {
+            console.error(`Cause: ${error.cause}`);
+          }
+        },
+      }
+    );
+
+    console.error(`Updated description for: ${issueKey}`);
+
+    return {
+      content: [{ type: 'text', text: JSON.stringify(response, null, 2) }],
+    };
+  }
+);
+
+server.registerTool(
+  'addCommentToIssue',
+  {
+    description: 'Add a comment to a Jira issue',
+    inputSchema: z.object({
+      issueKey: z.string().describe('Issue key (e.g., PROJ-123)'),
+      comment: z.string().describe('Comment content'),
+    }),
+  },
+  async ({ issueKey, comment }: { issueKey: string; comment: string }) => {
+    console.error(`Adding comment to: ${issueKey}`);
+
+    const response = await pRetry(
+      async () =>
+        await jiraFetch(`/issue/${issueKey}/comment`, {
+          method: 'POST',
+          body: JSON.stringify({
+            body: comment,
+          }),
+        }),
+      {
+        retries: 3,
+        onFailedAttempt: (error: any) => {
+          console.error(`Attempt ${error.attemptNumber} failed: ${error.message || error}`);
+          if (error.cause) {
+            console.error(`Cause: ${error.cause}`);
+          }
+        },
+      }
+    );
+
+    console.error(`Added comment to: ${issueKey}`);
+
+    return {
+      content: [{ type: 'text', text: JSON.stringify(response, null, 2) }],
+    };
+  }
+);
+
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
